@@ -63,7 +63,7 @@ const talks=`Считаем до десяти|Let's count!~Давай посчи
 Хочу пить|Are you thirsty?~Ты хочешь пить?|Yes, I am.~Да, хочу.|Would you like some water?~Хочешь воды?|Yes, thank you.~Да, спасибо.
 В кафе|What would you like?~Чего бы ты хотела?|A sandwich, please.~Бутерброд, пожалуйста.|Would you like some tea?~Хочешь чаю?|No, thank you.~Нет, спасибо.
 Любимая еда|What's your favourite food?~Какая твоя любимая еда?|I love pasta.~Я обожаю макароны.|Do you like pizza?~Ты любишь пиццу?|Yes, I do.~Да, люблю.
-В магазине|Can I help you?~Вам помочь?|Yes, I'd like a pen.~Да, мне нужна ручка.|Which one do you want?~Какой ты хочешь?|The blue one, please.~Синий, пожалуйста.
+В магазине|Can I help you?~Вам помочь?|Yes, I'd like a pen.~Да, мне нужна ручка.|Which one do you want?~Какую ты хочешь?|The blue one, please.~Синюю, пожалуйста.
 Покупка|Try this jacket on.~Примерь эту куртку.|I like the colour.~Мне нравится цвет.|Does it fit?~Подходит по размеру?|It fits perfectly!~Как раз впору!
 На улице|Stop here.~Остановись здесь.|I'll look both ways.~Я посмотрю в обе стороны.|Can we cross now?~Можно уже переходить?|Let's wait for the green light.~Давай дождёмся зелёного сигнала.
 Дорога|Can you help me?~Можете мне помочь?|Of course!~Конечно!|Where's the park?~Где парк?|Go straight ahead.~Идите прямо.
@@ -91,8 +91,9 @@ let results={},d=0,k=0,errors=new Set(),syn=window.speechSynthesis
 try{results=JSON.parse(localStorage.evaTrip||'{}')}catch{}
 if(syn)syn.getVoices()
 function tile(i){
- const p=units[d].items[i],slot=({15:[2,1,0,3],5:[4,5,6,7],13:[8,9,10,11],8:[12,13,14,15],17:[16,17,18,19],23:[20,21,22,23],26:[24,25,26,27],3:[28,29,30,31]})[d]?.[i]
- if(slot!=null)return '<span class="face '+(slot<16?'a':'b')+'" style="background-position:'+slot%4*100/3+'% '+Math.floor(slot%16/4)*100/3+'%"></span>'
+ const p=units[d].items[i],slot=['bread','milk','water','cheese','cat','dog','rabbit','fish','apple','banana','pear','orange','ball','teddy bear','car','kite','book','pencil','school bag','pen','door','window','bed','chair','T-shirt','cap','socks','shoes','mum','dad','sister','brother'].indexOf(p[1])
+ if(slot>=0)return '<span class="face '+(slot<16?'a':'b')+'" style="background-position:'+slot%4*100/3+'% '+Math.floor(slot%16/4)*100/3+'%"></span>'
+ if(d===12)return '<span class="face" style="grid-template-columns:repeat(2,1fr);font-size:clamp(16px,5vw,24px)">'+Array.from(p[0],x=>'<span>'+x+'</span>').join('')+'</span>'
  if(d===7)return '<span class="face"><span style="width:72%;height:72%;border-radius:50%;background:'+['#ed3547','#2471eb','#20ad58','#ffcd18'][i]+'"></span></span>'
  return '<span class="face">'+(d===10||d===11?(d-10)*4+i+1:p[0])+'</span>'
 }
