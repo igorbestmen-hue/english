@@ -1,0 +1,78 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#291852"><title>EvaLand · Скажи вслух</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#251647 linear-gradient(#26155655,#251647 75%),url(map.webp) center top/cover fixed;color:white;font:16px/1.4 system-ui;text-align:center;min-height:100svh}body{background-color:#251647}main{max-width:455px;padding:18px 14px 36px;margin:auto}header,nav{display:flex;align-items:center;justify-content:space-between}header{background:#251647cf;padding:10px 16px;border-radius:20px}b{font-size:21px}b span{color:#ffdc81}a{color:inherit}article{background:#fffaf0;color:#321b51;border-radius:32px;padding:18px;margin:14px 0;box-shadow:0 12px 40px #190c4944}button{font:inherit;font-weight:700;cursor:pointer;min-height:47px;border:0;border-radius:17px;background:#eee3fc;color:#532788;padding:9px 14px}button:disabled{opacity:.55;cursor:default}nav button{width:48px;font-size:23px}#art{width:110px;height:110px;background-size:400% 400%;margin:auto;border-radius:22px;mix-blend-mode:multiply;font-size:72px}h1{font-size:40px;margin:0}#ru{font-size:20px;margin-bottom:12px}#mic{width:100%;margin:16px 0 6px;background:linear-gradient(#ffe797,#ffc055);box-shadow:0 4px #c57939;font-size:19px;min-height:55px}#mic.live{background:#ffd9df;color:#982341;box-shadow:0 4px #cb7484}#msg{padding:10px 0;font-weight:600;min-height:52px;overflow-wrap:anywhere}#msg.ok{color:#08724b}#next{width:100%;background:#28634e;color:white}footer{background:#26164cea;padding:14px;border-radius:20px;font-size:14px}footer p{margin:7px}#load{margin:6px auto;background:#fff2ce}small{display:block;color:#664b80}progress{width:90%;accent-color:#ffc458}[hidden]{display:none!important}
+</style><main><header><b>Eva<span>Land</span></b><a href="./">К урокам</a></header><article>
+<nav><button id="prev" aria-label="Предыдущее слово">‹</button><strong id="step"></strong><button id="forward" aria-label="Следующее слово">›</button></nav>
+<div id="art"></div><h1 lang="en" id="word"></h1><div id="ru"></div>
+<button id="sample">▶ Образец</button> <button id="mine" disabled>▶ Мой голос</button>
+<button id="mic">● Записать слово</button><div id="msg" role="status"></div><button id="next" hidden>Дальше →</button><small>Проверяем, какое слово слышно. Оценки за акцент нет.</small></article>
+<footer><b>Проверка на телефоне</b><p id="status" role="status">Для распознавания загрузи модель один раз. Около 50 МБ, лучше по Wi-Fi.</p><progress hidden id="bar"></progress><button id="load">Включить распознавание</button><p>Запись остаётся в памяти этой вкладки до смены слова или новой попытки. Голос на сервер не отправляется.</p><small style="color:#e4d4ff">Модель Whisper Tiny · Hugging Face и jsDelivr</small></footer></main>
+<script type="module">
+const $=id=>document.getElementById(id),items=[['Hello','Привет','👋'],['Milk','Молоко',1],['Water','Вода',2],['Apple','Яблоко',8],['Cat','Кошка',4]]
+let i=0,model,ctx,buf,src,active,version=0,loading=false
+const mic=$('mic'),msg=$('msg'),status=$('status'),bar=$('bar'),say=(s,ok=false)=>{msg.textContent=s;msg.className=ok?'ok':''}
+function silence(){window.speechSynthesis?.cancel();try{src?.stop()}catch{}}
+function lock(on){for(const id of ['sample','prev','forward','mic','load'])$(id).disabled=on; $('mine').disabled=on||!buf;$('prev').disabled=on||i===0;$('forward').disabled=on||i===4}
+function display(n){
+ silence();version++;i=n;buf=null;lock(false);$('next').hidden=true
+ const [w,r,a]=items[i];$('step').textContent='Слово '+(i+1)+' из 5';$('word').textContent=w;$('ru').textContent=r
+ $('art').textContent=a==='👋'?a:'';$('art').style.backgroundImage=a==='👋'?'none':'url(a.webp)';if(typeof a==='number')$('art').style.backgroundPosition=a%4*100/3+'% '+Math.floor(a/4)*100/3+'%'
+ say('Послушай образец и повтори вслух.')
+}
+$('prev').onclick=()=>display(i-1);$('forward').onclick=()=>display(i+1);$('next').onclick=()=>display((i+1)%5)
+$('sample').onclick=()=>{silence();if(!window.speechSynthesis)return say('Образец недоступен. Попробуй Safari.')
+let u=new SpeechSynthesisUtterance(items[i][0]);u.lang='en-US';u.rate=.85
+let v=speechSynthesis.getVoices().find(v=>/^en-US/i.test(v.lang)&&/Samantha|Ava|Jenny|Aria|Zira/.test(v.name));if(v)u.voice=v
+u.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))say('Образец недоступен на устройстве.')};speechSynthesis.speak(u)}
+$('mine').onclick=async()=>{silence();await ctx.resume();if(!buf)return;src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);src.start()}
+$('load').onclick=async()=>{
+ if(loading)return;loading=true;$('load').hidden=true;bar.hidden=false;status.textContent='Загружаю модель…'
+ let total={},expired=false,timeout
+ try{
+ const init=async()=>{
+ const {env,pipeline}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js')
+ env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/'
+ return pipeline('automatic-speech-recognition','Xenova/whisper-tiny.en',{quantized:true,progress_callback:p=>{if(expired||p.status!=='progress'||!p.loaded)return;total[p.file]=p.loaded;let mb=Object.values(total).reduce((a,b)=>a+b,0)/1e6;bar.max=50;bar.value=mb;status.textContent='Загружено '+mb.toFixed(1)+' МБ…'}})}
+ model=await Promise.race([init(),new Promise((_,reject)=>timeout=setTimeout(reject,150000))])
+ status.textContent='✓ Распознавание включено';if(!active&&!mic.disabled)say('Нажми «Записать слово» и говори.')
+ }catch{status.textContent='Модель не загрузилась. Проверь интернет или сравни свой голос с образцом на слух.';$('load').textContent='Повторить загрузку';$('load').hidden=false}
+ finally{expired=true;clearTimeout(timeout);bar.hidden=true;loading=false}
+}
+function clean(s){return s.toLowerCase().replace(/[^a-z]+/g,' ').trim()}
+async function finish(abort=false){
+ const a=active;if(!a)return;active=null;clearTimeout(a.id);a.stream.getTracks().forEach(t=>t.stop());a.node?.disconnect();a.input?.disconnect();mic.className='';mic.textContent='● Записать слово';lock(true)
+ const token=version
+ try{
+ if(abort)return say('Запись остановлена.')
+ const length=a.parts.reduce((n,x)=>n+x.length,0);if(length<ctx.sampleRate*.35)return say('Слишком коротко. Попробуй ещё раз.')
+ buf=ctx.createBuffer(1,length,ctx.sampleRate);let off=0,peak=0
+ for(const x of a.parts){buf.getChannelData(0).set(x,off);off+=x.length;for(const z of x)peak=Math.max(peak,Math.abs(z))}
+ if(peak<.015)return say('Почти ничего не слышно. Скажи чуть громче.')
+ if(!model)return say('Сравни «Мой голос» с образцом. Для проверки включи распознавание ниже.')
+ say('Слушаю запись…')
+ const render=new OfflineAudioContext(1,Math.ceil(buf.duration*16000),16000),source=render.createBufferSource();source.buffer=buf;source.connect(render.destination);source.start()
+ const audio=(await render.startRendering()).getChannelData(0)
+ const out=await model(audio,{max_new_tokens:12});if(token!==version)return
+ let raw=out.text.trim(),ok=clean(raw)===items[i][0].toLowerCase()
+ say(ok?'✓ Слышу «'+items[i][0]+'». Отлично!':raw?'Слышу «'+raw.slice(0,55)+'». Могу ошибаться. Попробуй ещё раз.':'Не удалось разобрать. Давай ещё раз.',ok)
+ $('next').hidden=!ok;$('next').textContent=i===4?'Попробовать с начала':'Дальше →'
+ }catch{say('Не удалось распознать. Сравни запись с образцом.')}finally{lock(false)}
+}
+mic.onclick=async()=>{
+ if(active)return finish()
+ silence();buf=null;$('next').hidden=true;lock(true);say('Разреши доступ к микрофону.')
+ try{
+ ctx??=new AudioContext();await ctx.resume()
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+ const a=active={stream,parts:[]};if(document.hidden)return finish(true)
+ a.input=ctx.createMediaStreamSource(stream);a.node=ctx.createScriptProcessor(2048,1,1)
+ a.node.onaudioprocess=e=>{if(active===a)a.parts.push(e.inputBuffer.getChannelData(0).slice())}
+ a.input.connect(a.node);a.node.connect(ctx.destination)
+ mic.disabled=false;mic.className='live';mic.textContent='■ Остановить';say('Говори сейчас. Запись до 3 секунд.')
+ a.id=setTimeout(()=>finish(),3000)
+ }catch{if(active)await finish(true);lock(false);say('Открой в Safari и разреши микрофон для сайта.')}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){silence();if(active)finish(true)}})
+window.addEventListener('pagehide',()=>{version++;buf=null;silence();if(active)finish(true);$('mine').disabled=true})
+display(0)
+</script></html>
