@@ -22,7 +22,7 @@
 .study:has(.tiles) .feedback.win{flex-direction:row;margin-bottom:8px;font-size:24px}.study:has(.tiles) .win svg{width:40px;height:40px}
 .study:has(.tiles) .guide img{height:48px;width:48px}.study:has(.tiles) .guide{margin:8px 14px 0}.study:has(.tiles) .paper{padding:10px 12px;margin:8px 12px}
 .study:has(.tiles) .sound{margin:6px 0 0}.study:has(.tiles) .answers{margin-top:8px}
-</style><main id="root"></main><script>const units=`Знакомство|👋Hello!~Привет!|😊I'm Igor.~Я Игорь.|💬What's your name?~Как тебя зовут?|🙋I'm Eva.~Я Ева.
+.daily,.week{display:flex;align-items:center;justify-content:space-around;margin:8px 12px;background:#281853ed;border-radius:20px;font-size:15px}.daily button:last-child,.week button{color:#ffe598}.week button{flex:1;padding:6px 0}.week [aria-current]{background:#fff0bf;color:#36195d;border-radius:15px}.summary{background:#fffbef;color:#301954;margin:12px 14px 28px;border-radius:24px;padding:18px;text-align:center}.summary h2{margin:0 0 10px;font-size:23px}.recap{white-space:pre-line;text-align:left;font-size:16px;line-height:1.6}.summary small{display:block;margin-top:16px}.summary textarea{width:100%;height:145px;font:inherit}.summary .quiet{color:#623d94;margin-top:3px}.map .route{min-height:270px}main:has(.summary) .portrait{height:24svh}main:has(.summary) .letter{padding-bottom:0}</style><main id="root"></main><script>const units=`Знакомство|👋Hello!~Привет!|😊I'm Igor.~Я Игорь.|💬What's your name?~Как тебя зовут?|🙋I'm Eva.~Я Ева.
 Как дела?|🙂How are you?~Как дела?|😄I'm happy.~Я рада.|😴I'm tired.~Я устала.|😢I'm sad.~Мне грустно.
 Вежливые слова|🙏Please.~Пожалуйста.|💛Thank you!~Спасибо!|🤝You're welcome.~Не за что.|😔I'm sorry.~Прости.
 Моя семья|👩mum~мама|👨dad~папа|👧sister~сестра|👦brother~брат
@@ -107,14 +107,64 @@ let el=document.querySelector('#voiceNote');el.textContent='';msg.onerror=e=>{if
 }
 function show(html){syn?.cancel();root.innerHTML=html;window.scrollTo(0,0)}
 function letter(){show(`<img class="portrait" src="eva.webp" alt="Героиня в маске с письмом"><div class="letter">${brand}<small>АНГЛИЙСКИЙ С НУЛЯ</small><h1>Ева, это письмо от папы</h1><p><b>Твой папа Игорь ❤️</b></p><button class="start" onclick="mapView()">Открыть карту</button></div>`)}
-function mapView(i=d){
+let diary={},timer=null,runId='',reportDay='',saved=true
+try{diary=JSON.parse(localStorage.evaDiary1||'{}')||{}}catch{}
+function dateKey(t=new Date()){return [t.getFullYear(),String(t.getMonth()+1).padStart(2,'0'),String(t.getDate()).padStart(2,'0')].join('-')}
+function shiftDate(key,n){let t=new Date(key+'T12:00:00');t.setDate(t.getDate()+n);return dateKey(t)}
+function streak(key){let n=0;while(diary[key]?.length){n++;key=shiftDate(key,-1)}return n}
+function nextLesson(){return units.findIndex((u,i)=>results[i]==null)}
+function missionMenu(){
+ const today=dateKey(),done=diary[today]?.some(r=>r.newLesson),i=nextLesson()
+ return '<div class="daily">'+(!done&&i>=0?'<button onclick="mapView('+i+')">Сегодня · урок '+(i+1)+'</button>':'<span>✓ '+(done?'Урок дня':'Все миссии')+'</span>')+'<button onclick="journal()">Мой отчёт ›</button></div>'
+}
+function beginTime(){runId=Date.now().toString(36)+Math.random().toString(36).slice(2);timer={ms:0,last:Date.now()}}
+function tick(){if(!timer)return;let now=Date.now();if(timer.last!==null)timer.ms+=Math.max(0,Math.min(60000,now-timer.last));timer.last=document.hidden?null:now}
+document.addEventListener('visibilitychange',tick)
+document.addEventListener('click',tick,true)
+function logResult(isReview,isNew){
+ if(!timer)return
+ tick();let key=dateKey(),rows=diary[key]??=[]
+ rows.push({id:runId,i:d,review:isReview,newLesson:isNew,score:4-errors.size,sec:Math.round(timer.ms/1000),total:Object.keys(results).length})
+ timer=null
+ try{localStorage.evaDiary1=JSON.stringify(diary)}catch{saved=false}
+}
+function reportText(key){
+ let rows=diary[key]||[],n=rows.length
+ if(!n)return ''
+ let sec=rows.reduce((v,r)=>v+r.sec,0),stars=rows.reduce((v,r)=>v+r.score,0)
+ let lines=rows.slice(-10).map(r=>(r.review?'↻ Повторение':r.newLesson?'✓ Урок':'↻ Ещё раз')+' '+(r.i+1)+' · '+units[r.i].title+' · '+r.score+'/4')
+ return ['🦋 EvaLand · '+key.split('-').reverse().join('.'),'Папа, вот мои результаты!',...lines,n>10?'И ещё занятий — '+(n-10):'', '⭐ С первой попытки — '+stars+' из '+n*4,'⏱ Время занятий ≈ '+Math.floor(sec/60)+' мин '+sec%60+' с','🔥 Дней подряд — '+streak(key),'🏆 Пройдено миссий — '+rows[n-1].total+' из '+units.length].filter(Boolean).join('\n')
+}
+function panel(key){
+ reportDay=key
+ let text=reportText(key)
+ return '<section class="summary"><h2>Мои достижения</h2>'+(text?'<div class="recap">'+text+'</div><button class="start" onclick="sendReport()">💌 Отправить папе</button><small>Выбери мессенджер и чат с папой.</small><button class="quiet" onclick="copyReport()">Скопировать отчёт</button><div id="notice" role="status"></div><textarea hidden readonly aria-label="Текст отчёта" id="manual"></textarea>':'<p>Заверши урок или повторение, чтобы отправить отчёт.</p>')+(saved?'':'<p>Не удалось сохранить результат. Отправь отчёт до закрытия страницы.</p>')+'</section>'
+}
+async function sendReport(){
+ const text=reportText(reportDay)
+ if(!text)return
+ if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}}
+ await copyReport()
+}
+async function copyReport(){
+ const text=reportText(reportDay),note=document.querySelector('#notice'),box=document.querySelector('#manual')
+ if(!text||!box)return
+ try{await navigator.clipboard.writeText(text);note.textContent='Скопировано. Вставь в чат с папой.'}
+ catch{box.hidden=false;box.value=text;box.select();note.textContent='Скопируй выделенный текст и отправь папе.'}
+}
+function journal(key=dateKey()){
+ let days=Array.from({length:7},(_,i)=>shiftDate(dateKey(),i-6))
+ show('<div class="top"><button onclick="mapView()">‹ К карте</button>'+brand+'</div><div class="week">'+days.map(v=>'<button '+(v===key?'aria-current="date"':'')+' onclick="journal(\''+v+'\')">'+v.slice(8)+'<br>'+(diary[v]?.length?'★':'·')+'</button>').join('')+'</div><center>Последние 7 дней · ★ день занятий</center>'+panel(key))
+}
+
+function mapView(i=d){timer=null;
 d=i;let g=Math.floor(d/5)*5
-show(`<section class="map"><div class="top"><button onclick="letter()">К письму</button>${brand}<span class="chip gold">★ ${Object.values(results).reduce((a,b)=>a+b,0)}</span></div><div class="nav"><button aria-label="Назад" ${g===0?'disabled':''} onclick="mapView(${g-5})">‹</button>Миссии ${g+1}–${g+5}<button aria-label="Вперёд" ${g===units.length-5?'disabled':''} onclick="mapView(${g+5})">›</button></div>${dueButton()}<div class="route"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M24 15 Q80 19 61 30 T36 50 Q93 56 73 68 T41 85" fill="none" stroke="#fff9cd" stroke-width="1.2" stroke-dasharray="2 2"/></svg>${points.map(([x,y],j)=>`<button class="pin ${results[g+j]!=null?'done':''} ${d===g+j?'on':''}" style="left:${x}%;top:${y}%" onclick="mapView(${g+j})" aria-label="${units[g+j].title}">${g+j+1}</button>`).join('')}</div><div class="paper"><small>Ева · Миссия ${d+1} из ${units.length} · ${results[d]!=null?results[d]+' из 4 ★':'4 карточки'}</small><h1>${units[d].title}</h1><button class="start" onclick="start()">${results[d]!=null?'Повторить':'Начать урок'}</button></div></section>`)}
-function start(){review=false;k=0;errors=new Set();lesson()}
+show(`<section class="map"><div class="top"><button onclick="letter()">К письму</button>${brand}<span class="chip gold">★ ${Object.values(results).reduce((a,b)=>a+b,0)}</span></div><div class="nav"><button aria-label="Назад" ${g===0?'disabled':''} onclick="mapView(${g-5})">‹</button>Миссии ${g+1}–${g+5}<button aria-label="Вперёд" ${g===units.length-5?'disabled':''} onclick="mapView(${g+5})">›</button></div>${missionMenu()}${dueButton()}<div class="route"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M24 15 Q80 19 61 30 T36 50 Q93 56 73 68 T41 85" fill="none" stroke="#fff9cd" stroke-width="1.2" stroke-dasharray="2 2"/></svg>${points.map(([x,y],j)=>`<button class="pin ${results[g+j]!=null?'done':''} ${d===g+j?'on':''}" style="left:${x}%;top:${y}%" onclick="mapView(${g+j})" aria-label="${units[g+j].title}">${g+j+1}</button>`).join('')}</div><div class="paper"><small>Ева · Миссия ${d+1} из ${units.length} · ${results[d]!=null?results[d]+' из 4 ★':'4 карточки'}</small><h1>${units[d].title}</h1><button class="start" onclick="start()">${results[d]!=null?'Повторить':'Начать урок'}</button></div></section>`)}
+function start(){beginTime();review=false;k=0;errors=new Set();lesson()}
 function end(){
-schedule();let n=4-errors.size;results[d]=Math.max(n,results[d]||0)
-try{localStorage.evaTrip=JSON.stringify(results)}catch{}
-show(`<img class="portrait" src="eva.webp" alt=""><div class="letter"><div class="big">${'★'.repeat(n)+'☆'.repeat(4-n)}</div><h1>Ева, миссия пройдена!</h1><p>С первой попытки — ${n} из 4.<br>${[...errors].map(i=>units[d].items[i].slice(1).join(' — ')).join('<br>')||'Все ответы верны! Папа гордится тобой ❤️'}</p><button class="start" onclick="mapView(${Math.min(d+1,units.length-1)})">На карту</button><button class="quiet" onclick="previous()">‹ Назад к заданию</button><button class="quiet" onclick="start()">Повторить урок</button></div>`)}
+const fresh=results[d]==null;schedule();let n=4-errors.size;results[d]=Math.max(n,results[d]||0)
+logResult(false,fresh);try{localStorage.evaTrip=JSON.stringify(results)}catch{}
+show(`<img class="portrait" src="eva.webp" alt=""><div class="letter"><div class="big">${'★'.repeat(n)+'☆'.repeat(4-n)}</div><h1>Ева, миссия пройдена!</h1><p>С первой попытки — ${n} из 4.<br>${[...errors].map(i=>units[d].items[i].slice(1).join(' — ')).join('<br>')||'Все ответы верны! Папа гордится тобой ❤️'}</p></div>${panel(dateKey())}<div class="letter"><button class="start" onclick="mapView(${Math.min(d+1,units.length-1)})">На карту</button><button class="quiet" onclick="previous()">‹ Назад к заданию</button><button class="quiet" onclick="start()">Повторить урок</button></div>`)}
 let spoken='',review=false,deck=[],words=[],pos=0,history={}
 try{history=JSON.parse(localStorage.evaDates||'{}')}catch{}
 const day=86400000,shuffle=a=>{a=[...a];for(let i=a.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -122,8 +172,8 @@ function schedule(){if(!history[d]||history[d].stage===3)history[d]={start:Date.
 function save(){try{localStorage.evaDates=JSON.stringify(history)}catch{}}
 function due(){return Object.keys(history).filter(i=>history[i].stage<3&&Date.now()>=history[i].start+[1,3,7][history[i].stage]*day)}
 function dueButton(){return due().length?'<button class="sound" onclick="revise()">↻ Повторить сегодня · '+due().length+'</button>':''}
-function revise(){d=+due()[0];review=true;k=4;errors=new Set;lesson()}
-function finishReview(){let h=history[d];if(errors.size){h.start=Date.now();h.stage=0}else h.stage++;save();review=false;show(`<div class="letter"><h1>Ева, повторение закончено!</h1><p>${errors.size?'Завтра ещё раз потренируемся.':'Всё верно с первой попытки!'}</p><button class="start" onclick="mapView()">К карте</button></div>`)}
+function revise(){beginTime();d=+due()[0];review=true;k=4;errors=new Set;lesson()}
+function finishReview(){logResult(true,false);let h=history[d];if(errors.size){h.start=Date.now();h.stage=0}else h.stage++;save();review=false;show(`<div class="letter" style="margin-top:30px"><h1>Ева, повторение закончено!</h1><p>${errors.size?'Завтра ещё раз потренируемся.':'Всё верно с первой попытки!'}</p></div>${panel(dateKey())}<div class="letter"><button class="start" onclick="mapView()">К карте</button></div>`)}
 function lesson(){
 if(k===8)return review?finishReview():end()
 let u=units[d],j=k%4,p=u.items[j],mode=k<4?'learn':review?'recall':['listen','recall','build','reply'][j]
